@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Boßeln</title>
+<meta name="claude:search" content="Handy-App zum Zählen beim Boßeln. Spieler eingeben, Teams Blau, Rot und Gelb auslosen, Startteam bestimmen, Würfe per Tipp auf den Namen zählen, Treffer als Freiwurf, Zieleinlauf und Sieger. Schlichter iPhone-Look, hell und dunkel. Auch: Boßel-Zähler, Wurfzähler, Scoreboard.">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Boßeln">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f2f7; --surface: #fff; --fill: #e6e6ec; --sep: #dcdce2;
+    --ink: #000; --muted: #66666c; --on-ink: #fff;
+    --blau: #0a66f0; --blau-t: #0052cc; --rot: #e02d26; --rot-t: #bf1d17; --gelb: #ffc700; --gelb-t: #7a5700;
+    --tint: 11%; --act: #f2f2f7; --seg: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) {
+      --bg: #000; --surface: #1c1c1e; --fill: #2f2f33; --sep: #38383c;
+      --ink: #fff; --muted: #a5a5ac; --on-ink: #000;
+      --blau-t: #7db3ff; --rot-t: #ff8a83; --gelb-t: #ffd640; --tint: 22%; --act: #2f2f33; --seg: #636369;
+    }
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] {
+      color-scheme: dark; --bg: #000; --surface: #1c1c1e; --fill: #2f2f33; --sep: #38383c;
+      --ink: #fff; --muted: #a5a5ac; --on-ink: #000;
+      --blau-t: #7db3ff; --rot-t: #ff8a83; --gelb-t: #ffd640; --tint: 22%; --act: #2f2f33; --seg: #636369;
+  }
+  .blau { --c: var(--blau); --t: var(--blau-t); --on: #fff; }
+  .rot  { --c: var(--rot);  --t: var(--rot-t);  --on: #fff; }
+  .gelb { --c: var(--gelb); --t: var(--gelb-t); --on: #000; }
+
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  /* overscroll aus: Pull-to-Refresh würde unterwegs ohne WLAN die Seite verlieren */
+  html, body { height: 100%; overscroll-behavior: none; }
+  body {
+    font-family: -apple-system, system-ui, Roboto, "Segoe UI", sans-serif;
+    font-size: 17px; line-height: 1.35; color: var(--ink); background: var(--bg);
+    touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; background: none; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  h1 { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+
+  #app { height: 100dvh; max-width: 560px; margin: 0 auto; }
+  .page {
+    height: 100%; display: flex; flex-direction: column;
+    padding: max(12px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
+  }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -20px 0; padding: 4px 20px 28px;
+    -webkit-mask: linear-gradient(#000 calc(100% - 28px), #0000); mask: linear-gradient(#000 calc(100% - 28px), #0000); }
+  .btn {
+    display: block; width: 100%; min-height: 54px; padding: 12px 20px; border-radius: 27px;
+    font-weight: 600; background: var(--ink); color: var(--on-ink); transition: transform .12s, opacity .12s;
+  }
+  .btn:active { transform: scale(.98); opacity: .8; }
+  .btn:disabled { background: var(--fill); color: var(--muted); transform: none; opacity: 1; }
+  .btn.quiet { background: var(--fill); color: var(--ink); }
+  .btn + .btn { margin-top: 10px; }
+  .back { min-height: 44px; margin-left: -6px; padding: 0 12px 0 0; align-self: flex-start; display: flex; align-items: center; gap: 2px; color: var(--muted); }
+  .back svg { width: 24px; height: 24px; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
+
+  /* Start */
+  .home h1 { font-size: 48px; letter-spacing: -.035em; margin-top: 36px; }
+  .home p { color: var(--muted); font-size: 19px; margin-top: 4px; }
+  /* Drei Kugeln liegen auf dem Knopf wie auf der Straße */
+  .balls { flex: 1; min-height: 0; display: flex; align-items: flex-end; margin-bottom: 10px; padding: 0 4px; }
+  .balls i { aspect-ratio: 1; border-radius: 50%; background: var(--c); }
+  .balls .blau { width: 56%; } .balls .rot { width: 27%; } .balls .gelb { width: 14%; margin-left: auto; }
+  .score { margin: auto 0; background: var(--surface); border-radius: 22px; padding: 4px 20px; }
+  .score div { display: flex; align-items: center; gap: 12px; min-height: 58px; font-weight: 500; }
+  .score div + div { border-top: 1px solid var(--sep); }
+  .score b { margin-left: auto; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .install { display: block; width: 100%; min-height: 48px; margin-top: 6px; color: var(--muted); font-weight: 500; }
+  .home .howto { font-size: 16px; text-align: center; margin-top: 14px; }
+
+  /* Anzahl */
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .grid button { min-height: 58px; border-radius: 16px; background: var(--surface); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .grid button:active { background: var(--ink); color: var(--on-ink); }
+
+  /* Namen */
+  .list { background: var(--surface); border-radius: 22px; overflow: hidden; }
+  .name { display: flex; align-items: center; padding-left: 16px; }
+  .name span { width: 32px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .name input { flex: 1; min-width: 0; height: 54px; padding: 0 16px 0 0; border: 0; border-radius: 0; background: none; }
+  .name + .name input { border-top: 1px solid var(--sep); }
+  .name input:focus { outline: 0; }
+  .name:focus-within { background: var(--fill); }
+
+  /* Teams */
+  .seg { display: flex; padding: 3px; margin-top: 16px; border-radius: 14px; background: var(--fill); }
+  .seg button { flex: 1; min-height: 44px; border-radius: 11px; font-weight: 500; }
+  .seg button[aria-pressed=true] { background: var(--seg); font-weight: 600; }
+  .team { background: var(--surface); border-radius: 22px; padding: 16px 20px; margin-bottom: 12px; }
+  .team h2 { font-size: 20px; line-height: 1.2; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .team ol { padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; margin-top: 10px; }
+  .team li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Auslosung Startteam: einzige vollflächige Farbe, wächst wie eine Kugel auf */
+  .starter { position: fixed; inset: 0; background: var(--c); color: var(--on); animation: grow .55s cubic-bezier(.2,.8,.2,1); }
+  @keyframes grow { from { clip-path: circle(0 at 50% 50%); } to { clip-path: circle(100% at 50% 50%); } }
+  .starter .page { max-width: 560px; margin: 0 auto; }
+  .starter h1 { font-size: 52px; letter-spacing: -.035em; margin-top: auto; }
+  .starter .how { margin: 24px 0 auto; padding: 0; list-style: none; }
+  .starter .how li { margin-bottom: 12px; }
+  .starter .btn { background: var(--on); color: var(--c); }
+  .starter.gelb .btn { color: #fff; }
+
+  /* Spiel */
+  .game { padding-left: 12px; padding-right: 12px; gap: 10px; }
+  .card { flex: 1; min-height: 0; border-radius: 24px; padding: 6px; display: flex; flex-direction: column; background: var(--surface); }
+  .throw {
+    flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    text-align: left; padding: 4px 16px; border-radius: 18px;
+    background: var(--fill); background: color-mix(in srgb, var(--c) var(--tint), var(--surface));
+    transition: transform .12s;
+  }
+  .throw:active { transform: scale(.98); }
+  .throw:disabled { background: none; transform: none; }
+  /* Volle Farbe heißt: dieses Team ist jetzt dran (Start oder Freiwurf) */
+  .throw.now { background: var(--c); color: var(--on); --t: var(--on); }
+  .who { min-width: 0; flex: 1; }
+  .who small { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who small:first-child { color: var(--t); font-weight: 600; }
+  .who b { display: block; font-size: clamp(27px, 8vw, 36px); line-height: 1.2; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .num { min-width: 52px; text-align: center; color: var(--t); font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; font-size: clamp(46px, 14vw, 64px); line-height: 1; }
+  .num small { display: block; font-size: 13px; line-height: 1.2; font-weight: 500; letter-spacing: 0; }
+  .acts { display: flex; gap: 6px; margin-top: 6px; }
+  .acts button { flex: 1; min-height: 44px; border-radius: 18px; background: var(--act); font-size: 16px; font-weight: 500; }
+  .acts button:active { opacity: .5; }
+  .acts button:disabled { color: var(--muted); }
+  .bump { animation: bump .28s ease-out; }
+  @keyframes bump { 40% { transform: scale(1.18); } }
+  .bar { display: flex; gap: 8px; }
+  .bar button { min-height: 48px; border-radius: 24px; padding: 0 18px; background: var(--fill); font-size: 16px; font-weight: 500; }
+  .bar .undo { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar button:disabled { color: var(--muted); background: none; }
+
+  /* Ergebnis */
+  .rank { display: flex; align-items: center; justify-content: space-between; }
+  .rank strong { font-size: 30px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rank strong small { font-size: 15px; font-weight: 500; }
+  .rank.first { background: var(--c); color: var(--on); padding-top: 28px; padding-bottom: 28px; }
+  .rank.first .dot { display: none; }
+  .rank.first h2 { font-size: 28px; }
+  .rank.first strong { font-size: 60px; letter-spacing: -.03em; }
+  .rank.first strong small { letter-spacing: 0; }
+
+  @media (prefers-reduced-motion: reduce) { .bump, .starter { animation: none; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const KEY = 'bosseln-v1';
+const TEAMS = [['blau', 'Team Blau'], ['rot', 'Team Rot'], ['gelb', 'Team Gelb']];
+const app = document.getElementById('app');
+
+let s = { screen: 'home', count: 0, names: [], teams: [], starter: 0, history: [], active: false };
+try { Object.assign(s, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
+s.howto = false;
+s.screen = 'home'; // Nach einem Neustart immer zur Startseite, laufendes Spiel bleibt erhalten
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const rand = n => Math.floor(Math.random() * n);
+const label = t => TEAMS.find(x => x[0] === t.id)[1];
+const player = t => t.players[t.next];
+const wurf = n => n === 1 ? 'Wurf' : 'Würfe';
+
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+// 2 Teams, außer es sind mehr als 20 Leute oder nur 3 Teams gehen glatt auf
+function autoTeamCount(n) {
+  return n > 20 || (n % 2 !== 0 && n % 3 === 0) ? 3 : 2;
+}
+function draw(teamCount) {
+  const order = shuffle(s.names.slice(0, s.count).map(n => n.trim()));
+  s.teams = TEAMS.slice(0, teamCount).map(([id], i) => ({
+    id, players: order.filter((_, k) => k % teamCount === i),
+    next: 0, throws: 0, free: false, done: false
+  }));
+  s.starter = rand(teamCount);
+  s.history = [];
+}
+function record(text, change) {
+  s.history.push({ text, teams: JSON.stringify(s.teams) });
+  change();
+}
+
+let bumped = -1, lastTap = 0;
+// Installieren: Android per Systemdialog, iPhone nur von Hand über das Teilen-Menü
+let installPrompt = null;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+const canInstall = () => window.isSecureContext && self === top && !installed() && (installPrompt || isIOS);
+
+const actions = {
+  install() {
+    if (!installPrompt) { s.howto = true; return; }
+    installPrompt.prompt(); installPrompt = null;
+  },
+  new() { s.screen = 'count'; },
+  resume() { s.screen = 'game'; },
+  home() { s.screen = 'home'; },
+  count(n) { s.count = n; s.screen = 'names'; },
+  toCount() { s.screen = 'count'; },
+  toNames() { s.screen = 'names'; },
+  draw() {
+    if (missing()) return;
+    s.active = false;
+    draw(autoTeamCount(s.count)); s.screen = 'teams';
+  },
+  redraw(n) { draw(n); },
+  start() { s.screen = 'starter'; },
+  play() { s.active = true; s.screen = 'game'; },
+  throw(i) {
+    const t = s.teams[i];
+    record(player(t) + ': Wurf', () => {
+      t.throws++; t.free = false; t.next = (t.next + 1) % t.players.length;
+    });
+    bumped = i;
+    navigator.vibrate?.(30);
+  },
+  // Treffer: Wurf zählt nicht, dieselbe Person wirft nochmal
+  hit(i) {
+    const t = s.teams[i];
+    record(player(t) + ': Treffer', () => { t.free = true; });
+    navigator.vibrate?.([30, 50, 30]);
+  },
+  goal(i) {
+    const t = s.teams[i];
+    if (!t.throws) return;
+    record(label(t) + ' im Ziel', () => { t.done = true; t.free = false; });
+    if (s.teams.every(x => x.done)) { s.screen = 'result'; s.active = false; }
+  },
+  undo() {
+    const h = s.history.pop();
+    if (!h) return;
+    s.teams = JSON.parse(h.teams);
+    s.screen = 'game'; s.active = true;
+  }
+};
+const missing = () => Array.from({ length: s.count }, (_, i) => s.names[i]).filter(n => !n?.trim()).length;
+const drawLabel = () => { const m = missing(); return m ? (m === 1 ? 'Noch 1 Name fehlt' : `Noch ${m} Namen fehlen`) : 'Teams auslosen'; };
+
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 6l-6 6 6 6"/></svg>';
+const screens = {
+  home: () => `<section class="page home">
+    <h1>Boßeln</h1>
+    ${s.active ? `<p>Euer Spiel läuft noch.</p><div class="score">${s.teams.map(t =>
+      `<div class="${t.id}"><span class="dot"></span>${label(t)}<b>${t.throws}</b></div>`).join('')}</div>`
+      : '<div class="balls" aria-hidden="true"><i class="blau"></i><i class="rot"></i><i class="gelb"></i></div>'}
+    <div>
+      ${s.active ? '<button class="btn" data-act="resume">Weiterspielen</button>' : ''}
+      <button class="btn ${s.active ? 'quiet' : ''}" data-act="new">Neues Spiel</button>
+      ${canInstall() ? (s.howto ? '<p class="howto">In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ wählen.</p>'
+        : '<button class="install" data-act="install">Als App aufs Handy</button>') : ''}
+    </div></section>`,
+
+  count: () => `<section class="page">
+    <button class="back" data-act="home">${CHEV}Zurück</button>
+    <h1>Wie viele spielen mit?</h1>
+    <div class="scroll"><div class="grid">
+      ${Array.from({ length: 29 }, (_, i) => `<button data-act="count" data-arg="${i + 2}">${i + 2}</button>`).join('')}
+    </div></div></section>`,
+
+  names: () => `<section class="page">
+    <button class="back" data-act="toCount">${CHEV}Zurück</button>
+    <h1>Wer spielt mit?</h1>
+    <div class="scroll"><div class="list">
+      ${Array.from({ length: s.count }, (_, i) => `<label class="name"><span>${i + 1}</span>
+        <input data-name="${i}" value="${esc(s.names[i] || '')}" aria-label="Name Spieler ${i + 1}" maxlength="24"
+          autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="${i + 1 < s.count ? 'next' : 'done'}"></label>`).join('')}
+    </div></div>
+    <button class="btn" id="drawBtn" data-act="draw" ${missing() ? 'disabled' : ''}>${drawLabel()}</button></section>`,
+
+  teams: () => `<section class="page">
+    <button class="back" data-act="toNames">${CHEV}Zurück</button>
+    <h1>Eure Teams</h1>
+    ${s.count > 2 && s.count <= 20 ? `<div class="seg">${[2, 3].map(n =>
+      `<button data-act="redraw" data-arg="${n}" aria-pressed="${s.teams.length === n}">${n} Teams</button>`).join('')}</div>` : ''}
+    <div class="scroll">${s.teams.map(t => `<div class="team ${t.id}"><h2><span class="dot"></span>${label(t)}</h2>
+      <ol>${t.players.map(p => `<li>${esc(p)}</li>`).join('')}</ol></div>`).join('')}</div>
+    <div>
+      <button class="btn" data-act="start">Spiel starten</button>
+      <button class="btn quiet" data-act="redraw" data-arg="${s.teams.length}">Neu auslosen</button>
+    </div></section>`,
+
+  starter: () => { const t = s.teams[s.starter]; return `<div class="starter ${t.id}"><section class="page">
+    <h1>${label(t)} fängt an</h1>
+    <ul class="how">
+      <li><b>Name antippen:</b> Wurf zählt, der nächste Name rückt nach.</li>
+      <li><b>Treffer:</b> Gegnerische Kugel getroffen. Der Wurf zählt nicht, dieselbe Person wirft nochmal.</li>
+      <li><b>Im Ziel:</b> Nach dem letzten Wurf antippen.</li>
+      <li>Es wirft immer das Team, das am weitesten hinten liegt.</li>
+    </ul>
+    <button class="btn" data-act="play">Los geht’s</button></section></div>`; },
+
+  game: () => `<section class="page game">
+    ${s.teams.map((t, i) => {
+      const hint = t.done ? label(t) : t.free ? label(t) + ': Freiwurf!' : !s.history.length && i === s.starter ? label(t) + ' fängt an' : label(t);
+      const now = !t.done && (t.free || (!s.history.length && i === s.starter));
+      return `<div class="card ${t.id}">
+        <button class="throw ${now ? 'now' : ''}" data-act="throw" data-arg="${i}" ${t.done ? 'disabled' : ''}>
+          <span class="who"><small>${hint}</small><b>${t.done ? 'Im Ziel' : esc(player(t))}</b>
+            ${!t.done && t.players.length > 1 ? `<small>danach ${esc(t.players[(t.next + 1) % t.players.length])}</small>` : ''}</span>
+          <span class="num"><span class="${bumped === i ? 'bump' : ''}" style="display:block">${t.throws}</span><small>${wurf(t.throws)}</small></span>
+        </button>
+        ${t.done ? '' : `<div class="acts">
+          <button data-act="hit" data-arg="${i}">Treffer</button>
+          <button data-act="goal" data-arg="${i}" ${t.throws ? '' : 'disabled'}>Im Ziel</button></div>`}
+      </div>`; }).join('')}
+    <div class="bar">
+      <button class="undo" data-act="undo" ${s.history.length ? '' : 'disabled'}>${s.history.length ? '↩ Zurück (' + esc(s.history.at(-1).text) + ')' : 'Noch kein Wurf'}</button>
+      <button data-act="home">Menü</button>
+    </div></section>`,
+
+  result: () => {
+    const r = [...s.teams].sort((a, b) => a.throws - b.throws), best = r[0].throws;
+    const winners = r.filter(t => t.throws === best);
+    return `<section class="page">
+      <h1>${winners.length > 1 ? 'Gleichstand! Zeit für ein Stechen.' : label(r[0]) + ' gewinnt!'}</h1>
+      <div class="scroll">${r.map(t => `<div class="team rank ${t.id} ${t.throws === best ? 'first' : ''}">
+        <h2><span class="dot"></span>${label(t)}</h2><strong>${t.throws} <small>${wurf(t.throws)}</small></strong></div>`).join('')}</div>
+      <div><button class="btn" data-act="new">Neues Spiel</button>
+      <button class="btn quiet" data-act="undo">Letzten Schritt zurück</button></div></section>`;
+  }
+};
+
+function render() { app.innerHTML = screens[s.screen](); bumped = -1; }
+
+app.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  // Schutz vor versehentlichem Doppeltipp
+  const now = performance.now();
+  if (now - lastTap < 350) return;
+  lastTap = now;
+  actions[b.dataset.act](Number(b.dataset.arg));
+  save(); render();
+});
+app.addEventListener('input', e => {
+  if (e.target.dataset.name === undefined) return;
+  s.names[+e.target.dataset.name] = e.target.value;
+  const b = document.getElementById('drawBtn');
+  b.disabled = missing() > 0; b.textContent = drawLabel();
+  save();
+});
+app.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.dataset.name === undefined) return;
+  e.preventDefault();
+  const next = app.querySelector(`[data-name="${+e.target.dataset.name + 1}"]`);
+  next ? next.focus() : e.target.blur();
+});
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installPrompt = e;
+  if (s.screen === 'home') render();
+});
+addEventListener('appinstalled', () => { installPrompt = null; if (s.screen === 'home') render(); });
+if (window.isSecureContext && self === top) {
+  navigator.serviceWorker?.register('sw.js').catch(() => {});
+  navigator.storage?.persist?.().catch(() => {});
+}
+addEventListener('beforeunload', e => { if (s.active && s.screen === 'game') e.preventDefault(); });
+render();
+</script>
+</body>
+</html>
